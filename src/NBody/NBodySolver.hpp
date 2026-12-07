@@ -39,6 +39,8 @@ enum class MultipoleOrder { Quadrupole, DipoleQuadrupole, Heaviside };
 // to write Ex/Ey/Ez. When the container's box is fully periodic the canonical
 // Ewald correction (real-space erfc tail + reciprocal-space sum) is appended
 // after the truncated near-field lattice sum; for open BCs Ewald is skipped.
+// A box periodic along one axis alone sums the replicas -numShells..numShells
+// along that axis (no Ewald, see Periodicity in wrappers/GravityWrapper.hpp).
 //
 // Templated on a precision policy P (see NBody/BHPrecision.hpp). The five
 // ryoanji scalar template parameters (Tc, Th, Tm, Ta, Tf) plus the multipole
@@ -55,7 +57,7 @@ public:
     struct Params {
         Tc    G         = Tc(1);  // Coulomb / gravitational prefactor (position units)
         float theta     = 0.5f;   // multipole-acceptance angle
-        int   numShells = 1;      // BH near-field image-lattice extent (periodic only)
+        int   numShells = 1;      // BH replica shells per periodic axis (periodic boxes only)
         ryoanji::EwaldSettings ewaldSettings;
         MultipoleOrder multipoles = MultipoleOrder::Quadrupole;  // fixed per solver instance
         // MultipoleOrder::Heaviside only: frame, rapidity MAC (may change between solves)

@@ -214,14 +214,14 @@ public:
 
 template <class P, unsigned Dim>
 NBodySolver<P, Dim>::NBodySolver(Container& pc, Params params) {
-    if (params.multipoles == MultipoleOrder::DipoleQuadrupole
-        && pc.domain().box().boundaryX() == cstone::BoundaryType::periodic) {
+    // periodicity() also rejects boxes periodic along two axes.
+    const Periodicity pbc = periodicity(pc.domain().box());
+    if (params.multipoles == MultipoleOrder::DipoleQuadrupole && pbc == Periodicity::Lattice) {
         throw std::invalid_argument(
-            "NBodySolver: dipole multipoles do not support periodic boxes (ryoanji's Ewald "
+            "NBodySolver: dipole multipoles do not support fully periodic boxes (ryoanji's Ewald "
             "summation exists for quadrupole multipoles only).");
     }
-    if (params.multipoles == MultipoleOrder::Heaviside
-        && pc.domain().box().boundaryX() == cstone::BoundaryType::periodic) {
+    if (params.multipoles == MultipoleOrder::Heaviside && pbc != Periodicity::None) {
         throw std::invalid_argument(
             "NBodySolver: per-particle velocities (Heaviside multipoles) support open boxes only.");
     }

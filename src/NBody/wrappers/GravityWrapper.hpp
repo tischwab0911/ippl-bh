@@ -49,6 +49,25 @@ template <class MType>
 inline constexpr bool kHasEwald =
     std::is_same_v<MType, ryoanji::CartesianQuadrupole<typename MType::value_type>>;
 
+// Periodic boxes. Three periodic axes: replica shells plus ryoanji's Ewald sum (3D lattice). One
+// periodic axis (a line of copies, e.g. a bunch train along z): the replica shells -numShells..numShells
+// along that axis alone; no Ewald term is needed because the fields of the copies +k and -k cancel to
+// O(1/k^3), so the truncated sum converges absolutely (the potential does not, and is meaningless there).
+// Two periodic axes (a sheet of copies) are not supported.
+enum class Periodicity { None, Line, Lattice };
+
+template <class T>
+Periodicity periodicity(const cstone::Box<T>& box) {
+    constexpr auto pbc = cstone::BoundaryType::periodic;
+    const int n = int(box.boundaryX() == pbc) + int(box.boundaryY() == pbc) + int(box.boundaryZ() == pbc);
+    if (n == 2) {
+        throw std::runtime_error(
+            "Barnes-Hut: boxes periodic along two axes are not supported (one axis: replica "
+            "sum, three axes: Ewald).");
+    }
+    return n == 0 ? Periodicity::None : n == 1 ? Periodicity::Line : Periodicity::Lattice;
+}
+
 [[noreturn]] inline void throwNoEwald() {
     throw std::runtime_error(
         "Barnes-Hut: periodic boxes need Ewald summation, which exists only for quadrupole "
@@ -84,9 +103,10 @@ public:
     void traverse(cstone::GroupView /*grp*/, DataType& d, const DomainType& domain) {
         const auto& focusTree = domain.focusTree();
         const auto  octree    = focusTree.octreeViewAcc();
-        const auto& box       = domain.box();
-        bool        usePbc    = box.boundaryX() == cstone::BoundaryType::periodic;
-        int         numShells = usePbc ? ewaldSettings_.numReplicaShells : 0;
+        const auto&       box       = domain.box();
+        const Periodicity pbc       = periodicity(box);
+        const bool        useEwald  = pbc == Periodicity::Lattice;
+        const int         numShells = pbc == Periodicity::None ? 0 : ewaldSettings_.numReplicaShells;
 
         d.egrav = 0;
         ryoanji::computeGravity(octree.childOffsets, octree.parents, octree.internalToLeaf,
@@ -97,7 +117,7 @@ public:
                                 d.az.data(), &d.egrav, numShells);
 
         if constexpr (kHasEwald<MType>) {
-            if (usePbc) {
+            if (useEwald) {
                 ryoanji::computeGravityEwald(makeVec3(focusTree.expansionCentersAcc()[0]),
                                              multipoles_.front(), domain.startIndex(),
                                              domain.endIndex(), d.x.data(), d.y.data(),
@@ -105,7 +125,7 @@ public:
                                              d.ax.data(), d.ay.data(), d.az.data(), &d.egrav,
                                              ewaldSettings_);
             }
-        } else if (usePbc) {
+        } else if (useEwald) {
             throwNoEwald();
         }
     }
@@ -152,16 +172,17 @@ public:
     }
 
     void traverse(cstone::GroupView grp, DataType& d, const DomainType& domain) {
-        const auto& box       = domain.box();
-        bool        usePbc    = box.boundaryX() == cstone::BoundaryType::periodic;
-        int         numShells = usePbc ? ewaldSettings_.numReplicaShells : 0;
+        const auto&       box       = domain.box();
+        const Periodicity pbc       = periodicity(box);
+        const bool        useEwald  = pbc == Periodicity::Lattice;
+        const int         numShells = pbc == Periodicity::None ? 0 : ewaldSettings_.numReplicaShells;
 
         d.egrav = mHolder_.compute(grp, rawPtr(d.x), rawPtr(d.y), rawPtr(d.z), rawPtr(d.m),
                                    rawPtr(d.h), d.g, numShells, domain.box(), rawPtr(d.ugrav),
                                    rawPtr(d.ax), rawPtr(d.ay), rawPtr(d.az));
 
         if constexpr (kHasEwald<MType>) {
-            if (usePbc) {
+            if (useEwald) {
                 ryoanji::Vec4<Tf> rootCenter;
                 cstone::memcpyD2HAsync(domain.exec(), domain.focusTree().expansionCentersAcc().data(), 1,
                                        &rootCenter);
@@ -174,7 +195,7 @@ public:
                                        rawPtr(d.ax), rawPtr(d.ay), rawPtr(d.az), &d.egrav,
                                        ewaldSettings_);
             }
-        } else if (usePbc) {
+        } else if (useEwald) {
             throwNoEwald();
         }
     }
@@ -222,7 +243,7 @@ public:
     }
 
     void traverse(cstone::GroupView grp, DataType& d, const DomainType& domain) {
-        if (domain.box().boundaryX() == cstone::BoundaryType::periodic) {
+        if (periodicity(domain.box()) != Periodicity::None) {
             throw std::runtime_error("Barnes-Hut: per-particle velocities (Heaviside multipoles) "
                                      "support open boxes only.");
         }

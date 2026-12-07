@@ -207,12 +207,15 @@ public:
     //   Heaviside : Cx Cy (dependent, second field channel), w (source rapidity relative to
     //               the frame, a structural argument of syncGrav with fields::RelDependent);
     //               used with MultipoleOrder::Heaviside
-    static constexpr std::array<std::string_view, 18> fieldNames{
+    //   Periodic  : zFold (shift a driver subtracted to fold z into a box periodic in z; carried
+    //               with the particle so the driver can unfold; see fields::FoldConserved)
+    static constexpr std::array<std::string_view, 19> fieldNames{
         "Rx", "Ry", "Rz", "h", "charge",
         "Px", "Py", "Pz", "ID",
         "Ex", "Ey", "Ez", "ugrav",
         "aux0", "aux64",
-        "Cx", "Cy", "w"};
+        "Cx", "Cy", "w",
+        "zFold"};
 
     using DataTupleT = std::tuple<
         FieldVector<Tc>&, FieldVector<Tc>&, FieldVector<Tc>&,
@@ -221,7 +224,8 @@ public:
         FieldVector<IdType>&,
         FieldVector<Ta>&, FieldVector<Ta>&, FieldVector<Ta>&, FieldVector<Ta>&,
         FieldVector<double>&, FieldVector<std::uint64_t>&,
-        FieldVector<Ta>&, FieldVector<Ta>&, FieldVector<Tm>&>;
+        FieldVector<Ta>&, FieldVector<Ta>&, FieldVector<Tm>&,
+        FieldVector<double>&>;
     using DataTupleConstT = std::tuple<
         const FieldVector<Tc>&, const FieldVector<Tc>&, const FieldVector<Tc>&,
         const FieldVector<Th>&, const FieldVector<Tm>&,
@@ -230,13 +234,16 @@ public:
         const FieldVector<Ta>&, const FieldVector<Ta>&, const FieldVector<Ta>&,
         const FieldVector<Ta>&,
         const FieldVector<double>&, const FieldVector<std::uint64_t>&,
-        const FieldVector<Ta>&, const FieldVector<Ta>&, const FieldVector<Tm>&>;
+        const FieldVector<Ta>&, const FieldVector<Ta>&, const FieldVector<Tm>&,
+        const FieldVector<double>&>;
 
     DataTupleT dataTuple() {
-        return std::tie(x, y, z, h, m, px, py, pz, id, ax, ay, az, ugrav, aux0, aux64, cx, cy, w);
+        return std::tie(x, y, z, h, m, px, py, pz, id, ax, ay, az, ugrav, aux0, aux64, cx, cy, w,
+                        zFold);
     }
     DataTupleConstT dataTuple() const {
-        return std::tie(x, y, z, h, m, px, py, pz, id, ax, ay, az, ugrav, aux0, aux64, cx, cy, w);
+        return std::tie(x, y, z, h, m, px, py, pz, id, ax, ay, az, ugrav, aux0, aux64, cx, cy, w,
+                        zFold);
     }
 
     static_assert(std::tuple_size_v<DataTupleT> == fieldNames.size(),
@@ -455,6 +462,9 @@ public:
     // (Cx, Cy) and the source rapidity relative to the frame (w); see ryoanji::P2PHeaviside.
     FieldVector<Ta>            cx, cy;
     FieldVector<Tm>            w;
+    // Box periodic in z: the shift (a multiple of the period) the driver subtracted from z to put
+    // the particle into the box, redistributed with it when listed (fields::FoldConserved).
+    FieldVector<double>        zFold;
     Tc                  g{Tc(1)};      // gravitational/Coulomb prefactor
     Tc                  egrav{Tc(0)};  // total potential energy (unused output)
 

@@ -47,4 +47,8 @@ using AuxConserved = util::FieldList<"Px", "Py", "Pz", "aux0", "aux64">;
 using RelConserved = AuxConserved;
 using RelDependent = util::FieldList<"Ex", "Ey", "Ez", "ugrav", "Cx", "Cy">;
 
+// Box periodic in z (a bunch train): the driver folds z into the box and keeps the subtracted
+// shift in zFold, which travels with the particle so it can be unfolded after the sync.
+using FoldConserved = util::FieldList<"Px", "Py", "Pz", "aux0", "aux64", "zFold">;
+
 }  // namespace ippl::nbody::fields
